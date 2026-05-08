@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Crypto Radar</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+:root{
+  --bg:#07071a;
+  --surface:rgba(255,255,255,0.04);
+  --glass:rgba(255,255,255,0.06);
+  --glass-border:rgba(255,255,255,0.10);
+  --glass-hover:rgba(255,255,255,0.09);
+  --text:#e8e8ff;
+  --muted:rgba(255,255,255,0.35);
+  --accent:#7b6fff;
+  --green:#3ddc84;
+  --red:#ff5e5e;
+  --yellow:#ffd166;
+}
+html,body{background:var(--bg);min-height:100vh;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',sans-serif;color:var(--text);overflow-x:hidden}
+
+/* BG blobs */
+.bg{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none}
+.blob{position:absolute;border-radius:50%;filter:blur(80px);opacity:.18}
+.blob1{width:320px;height:320px;background:#5b3fff;top:-60px;left:-80px}
+.blob2{width:260px;height:260px;background:#ff3fa4;bottom:30%;right:-60px}
+.blob3{width:200px;height:200px;background:#00d4ff;bottom:-40px;left:20%}
+
+.wrap{position:relative;z-index:1;padding:0 0 80px}
+
+/* Header */
+.hdr{padding:16px 16px 12px;display:flex;align-items:center;justify-content:space-between;backdrop-filter:blur(20px);background:rgba(7,7,26,.6);border-bottom:0.5px solid var(--glass-border);position:sticky;top:0;z-index:10}
+.hdr-left h1{font-size:18px;font-weight:600;letter-spacing:-.2px;background:linear-gradient(135deg,#a78bff,#60cfff);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.hdr-left p{font-size:11px;color:var(--muted);margin-top:2px}
+.rbtn{background:rgba(123,111,255,.15);border:0.5px solid rgba(123,111,255,.4);color:#a78bff;border-radius:10px;padding:8px 13px;font-size:13px;cursor:pointer;display:flex;align-items:center;gap:6px;font-family:inherit;transition:all .2s}
+.rbtn:hover{background:rgba(123,111,255,.25)}
+.rbtn:disabled{opacity:.4;cursor:default}
+@keyframes spin{to{transform:rotate(360deg)}}
+.spinning{animation:spin .8s linear infinite}
+
+/* Tabs */
+.tabs{display:flex;gap:8px;padding:12px 16px;overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex-shrink:0;padding:7px 14px;border-radius:20px;font-size:12px;font-weight:500;cursor:pointer;border:0.5px solid var(--glass-border);background:var(--surface);color:var(--muted);transition:all .2s;font-family:inherit}
+.tab.active{background:rgba(123,111,255,.2);border-color:rgba(123,111,255,.5);color:#a78bff}
+
+/* Cards */
+.cards{padding:0 12px}
+.card{background:var(--glass);backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);border:0.5px solid var(--glass-border);border-radius:20px;padding:16px;margin-bottom:12px;position:relative;overflow:hidden;transition:border-color .2s}
+.card::before{content:'';position:absolute;inset:0;border-radius:20px;background:linear-gradient(135deg,rgba(255,255,255,.06) 0%,transparent 60%);pointer-events:none}
+.card:hover{border-color:rgba(255,255,255,.16)}
+
+/* Coin header */
+.chead{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.cid{display:flex;align-items:center;gap:10px}
+.cico{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;flex-shrink:0;position:relative}
+.cico::after{content:'';position:absolute;inset:0;border-radius:50%;background:rgba(255,255,255,.08)}
+.cname{font-size:15px;font-weight:600}
+.csym{font-size:11px;color:var(--muted);margin-top:1px}
+.cprice{text-align:right}
+.cprice-val{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
+.cprice-chg{font-size:12px;margin-top:2px;font-weight:500}
+
+/* Metrics */
+.metrics{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px;margin-bottom:14px}
+.met{background:rgba(0,0,0,.25);border-radius:10px;padding:9px 10px;border:0.5px solid rgba(255,255,255,.05)}
+.met-l{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-bottom:4px}
+.met-v{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+
+/* RSI bar */
+.rsibar{margin-bottom:14px}
+.rsibar-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.rsibar-label{font-size:10px;color:var(--muted)}
+.rsibar-val{font-size:11px;font-weight:600}
+.rsitrack{height:5px;background:rgba(255,255,255,.07);border-radius:4px;position:relative;overflow:visible}
+.rsifill{height:100%;border-radius:4px;transition:width .7s cubic-bezier(.4,0,.2,1)}
+.rsiline{position:absolute;top:-5px;width:1.5px;height:15px;border-radius:1px;background:rgba(255,255,255,.15)}
+.rsizones{display:flex;justify-content:space-between;font-size:9px;color:rgba(255,255,255,.18);margin-top:4px}
+
+/* Chart */
+.chart-wrap{height:80px;margin-bottom:14px;position:relative}
+.chart-wrap canvas{border-radius:8px}
+
+/* Verdict */
+.verdict{border-radius:12px;padding:10px 12px;display:flex;align-items:center;gap:10px;border:0.5px solid transparent}
+.vicon{font-size:20px;flex-shrink:0}
+.vtitle{font-size:13px;font-weight:600}
+.vsub{font-size:11px;opacity:.65;margin-top:2px}
+.v-buy{background:rgba(61,220,132,.08);border-color:rgba(61,220,132,.25)}
+.v-buy .vtitle{color:var(--green)}
+.v-sell{background:rgba(255,94,94,.08);border-color:rgba(255,94,94,.25)}
+.v-sell .vtitle{color:var(--red)}
+.v-hold{background:rgba(255,209,102,.07);border-color:rgba(255,209,102,.2)}
+.v-hold .vtitle{color:var(--yellow)}
+.v-watch{background:rgba(96,207,255,.07);border-color:rgba(96,207,255,.2)}
+.v-watch .vtitle{color:#60cfff}
+.v-neutral{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.08)}
+.v-neutral .vtitle{color:var(--muted)}
+
+/* Loading */
+.loading{text-align:center;padding:60px 20px;color:var(--muted)}
+.ldots{display:inline-flex;gap:5px;margin-bottom:14px}
+.ldot{width:7px;height:7px;border-radius:50%;background:var(--accent);animation:pulse 1.2s ease-in-out infinite}
+.ldot:nth-child(2){animation-delay:.2s}
+.ldot:nth-child(3){animation-delay:.4s}
+@keyframes pulse{0%,100%{opacity:.2;transform:scale(.8)}50%{opacity:1;transform:scale(1.2)}}
+.loading p{font-size:14px}
+
+.err{margin:20px 16px;background:rgba(255,94,94,.08);border:0.5px solid rgba(255,94,94,.25);border-radius:14px;padding:20px;text-align:center;color:var(--red);font-size:13px}
+
+/* Bottom bar */
+.bottombar{position:fixed;bottom:0;left:0;right:0;z-index:10;padding:10px 16px 16px;backdrop-filter:blur(20px);background:rgba(7,7,26,.8);border-top:0.5px solid var(--glass-border);text-align:center;font-size:10px;color:rgba(255,255,255,.2)}
+</style>
+</head>
+<body>
+<div class="bg">
+  <div class="blob blob1"></div>
+  <div class="blob blob2"></div>
+  <div class="blob blob3"></div>
+</div>
+
+<div class="wrap">
+  <div class="hdr">
+    <div class="hdr-left">
+      <h1>Crypto Radar</h1>
+      <p>RSI · Волатильность · Сигнал</p>
+    </div>
+    <button class="rbtn" id="rbtn" onclick="loadAll()">
+      <svg id="rico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/></svg>
+      Обновить
+    </button>
+  </div>
+
+  <div class="tabs" id="tabs"></div>
+  <div class="cards" id="content">
+    <div class="loading">
+      <div class="ldots"><div class="ldot"></div><div class="ldot"></div><div class="ldot"></div></div>
+      <p>Загружаем рынок...</p>
+    </div>
+  </div>
+</div>
+
+<div class="bottombar" id="updatedAt">Нажмите «Обновить» для загрузки</div>
+
+<script>
+const tg = window.Telegram?.WebApp;
+if(tg){ tg.ready(); tg.expand(); }
+
+const COINS = [
+  {id:'bitcoin',    sym:'BTC', name:'Bitcoin',  color:'#f7931a', bg:'rgba(247,147,26,.15)'},
+  {id:'ethereum',   sym:'ETH', name:'Ethereum', color:'#8fa3f2', bg:'rgba(143,163,242,.15)'},
+  {id:'binancecoin',sym:'BNB', name:'BNB',      color:'#f3ba2f', bg:'rgba(243,186,47,.15)'},
+  {id:'solana',     sym:'SOL', name:'Solana',   color:'#b67aff', bg:'rgba(182,122,255,.15)'},
+  {id:'toncoin',    sym:'TON', name:'TON',      color:'#3fa9e9', bg:'rgba(63,169,233,.15)'},
+  {id:'zcash',      sym:'ZEC', name:'Zcash',    color:'#f4b728', bg:'rgba(244,183,40,.15)'},
+];
+
+const charts = {};
+let allData = {};
+let activeFilter = 'all';
+
+function calcRSI(prices, period=14){
+  if(prices.length < period+1) return null;
+  let ag=0,al=0;
+  for(let i=1;i<=period;i++){const d=prices[i]-prices[i-1];if(d>0)ag+=d;else al-=d;}
+  ag/=period; al/=period;
+  for(let i=period+1;i<prices.length;i++){
+    const d=prices[i]-prices[i-1],g=d>0?d:0,l=d<0?-d:0;
+    ag=(ag*(period-1)+g)/period; al=(al*(period-1)+l)/period;
+  }
+  if(al===0) return 100;
+  return 100-(100/(1+(ag/al)));
+}
+
+function calcVol(prices){
+  if(prices.length<2) return null;
+  const rets=prices.slice(1).map((p,i)=>(p-prices[i])/prices[i]);
+  const mean=rets.reduce((a,b)=>a+b,0)/rets.length;
+  const v=rets.reduce((a,b)=>a+(b-mean)**2,0)/rets.length;
+  return Math.sqrt(v)*100;
+}
+
+function getVerdict(rsi, vol, chg){
+  if(rsi===null) return {cls:'v-neutral',icon:'—',text:'Нет данных',sub:'Недостаточно истории'};
+  if(rsi<30 && chg<-3) return {cls:'v-buy',icon:'🎯',text:'Сигнал на вход',sub:`RSI ${rsi.toFixed(1)} — перепродан, откат`};
+  if(rsi<30) return {cls:'v-buy',icon:'📈',text:'Накопление',sub:`RSI ${rsi.toFixed(1)} — зона перепродажи`};
+  if(rsi>70 && chg>3) return {cls:'v-sell',icon:'🚨',text:'Осторожно / Продажа',sub:`RSI ${rsi.toFixed(1)} — перекуплен + рост`};
+  if(rsi>70) return {cls:'v-sell',icon:'📉',text:'Перекуплен',sub:`RSI ${rsi.toFixed(1)} — возможен откат`};
+  if(vol>3.5 && rsi>50) return {cls:'v-watch',icon:'👁',text:'Следить',sub:`Высокая волат. ${vol.toFixed(2)}%`};
+  if(vol>3.5) return {cls:'v-watch',icon:'⚡',text:'Нестабильность',sub:`Волат. ${vol.toFixed(2)}% — осторожно`};
+  if(rsi>=45&&rsi<=55) return {cls:'v-hold',icon:'⚖️',text:'Нейтрально',sub:`RSI ${rsi.toFixed(1)} — равновесие`};
+  if(rsi>55) return {cls:'v-hold',icon:'🐂',text:'Умеренный рост',sub:`RSI ${rsi.toFixed(1)} — бычий тренд`};
+  return {cls:'v-hold',icon:'🐻',text:'Слабость',sub:`RSI ${rsi.toFixed(1)} ниже нейтрали`};
+}
+
+function rsiColor(rsi){
+  if(rsi===null) return 'rgba(255,255,255,.3)';
+  if(rsi<30) return '#3ddc84';
+  if(rsi>70) return '#ff5e5e';
+  if(rsi>55) return '#a78bff';
+  return '#60cfff';
+}
+
+function fmt(n){
+  if(n>=10000) return n.toLocaleString('en-US',{maximumFractionDigits:0});
+  if(n>=1) return n.toFixed(2);
+  return n.toPrecision(4);
+}
+
+function buildChart(canvasId, prices, coinColor){
+  if(charts[canvasId]) charts[canvasId].destroy();
+  const canvas = document.getElementById(canvasId);
+  if(!canvas||!prices||prices.length<2) return;
+  const labels = prices.map((_,i)=>'');
+  const isUp = prices[prices.length-1] >= prices[0];
+  const c = isUp ? '#3ddc84' : '#ff5e5e';
+  const ctx = canvas.getContext('2d');
+  const grad = ctx.createLinearGradient(0,0,0,80);
+  grad.addColorStop(0, isUp?'rgba(61,220,132,.25)':'rgba(255,94,94,.25)');
+  grad.addColorStop(1,'rgba(0,0,0,0)');
+  charts[canvasId] = new Chart(ctx,{
+    type:'line',
+    data:{labels,datasets:[{data:prices,borderColor:c,borderWidth:1.5,fill:true,backgroundColor:grad,pointRadius:0,tension:.4}]},
+    options:{
+      responsive:true,maintainAspectRatio:false,
+      animation:{duration:600},
+      plugins:{legend:{display:false},tooltip:{enabled:false}},
+      scales:{x:{display:false},y:{display:false,grace:'10%'}}
+    }
+  });
+}
+
+function renderCards(data){
+  let html = '';
+  const filtered = COINS.filter(c => {
+    if(activeFilter==='all') return true;
+    if(activeFilter==='buy'&&data[c.id]) return data[c.id].verdict?.cls==='v-buy';
+    if(activeFilter==='sell'&&data[c.id]) return data[c.id].verdict?.cls==='v-sell';
+    if(activeFilter==='watch'&&data[c.id]) return data[c.id].verdict?.cls==='v-watch';
+    return true;
+  });
+
+  filtered.forEach(coin => {
+    const d = data[coin.id];
+    if(!d){html+=`<div class="card" style="text-align:center;color:rgba(255,255,255,.3);font-size:13px;padding:20px">${coin.sym}: нет данных</div>`;return;}
+    const {price,chg,rsi,vol,verdict,chartPrices} = d;
+    const chgColor = chg>=0?'#3ddc84':'#ff5e5e';
+    const chgSign = chg>=0?'+':'';
+    const rc = rsiColor(rsi);
+    const rsiPct = rsi!==null?Math.min(100,Math.max(0,rsi)):50;
+
+    html += `
+    <div class="card" id="card-${coin.id}">
+      <div class="chead">
+        <div class="cid">
+          <div class="cico" style="background:${coin.bg};color:${coin.color}">${coin.sym.substring(0,2)}</div>
+          <div><div class="cname">${coin.name}</div><div class="csym">${coin.sym} / USDT</div></div>
+        </div>
+        <div class="cprice">
+          <div class="cprice-val">$${fmt(price)}</div>
+          <div class="cprice-chg" style="color:${chgColor}">${chgSign}${chg.toFixed(2)}%</div>
+        </div>
+      </div>
+
+      <div class="chart-wrap">
+        <canvas id="chart-${coin.id}" role="img" aria-label="График цены ${coin.name} за 30 дней"></canvas>
+      </div>
+
+      <div class="metrics">
+        <div class="met">
+          <div class="met-l">RSI 14</div>
+          <div class="met-v" style="color:${rc}">${rsi!==null?rsi.toFixed(1):'—'}</div>
+        </div>
+        <div class="met">
+          <div class="met-l">Волатил.</div>
+          <div class="met-v">${vol!==null?vol.toFixed(2)+'%':'—'}</div>
+        </div>
+        <div class="met">
+          <div class="met-l">Тренд 30д</div>
+          <div class="met-v" style="color:${chg>=0?'#3ddc84':'#ff5e5e'}">${chartPrices&&chartPrices.length>1?(((chartPrices[chartPrices.length-1]-chartPrices[0])/chartPrices[0])*100).toFixed(1)+'%':'—'}</div>
+        </div>
+      </div>
+
+      <div class="rsibar">
+        <div class="rsibar-top">
+          <span class="rsibar-label">RSI (14) — зоны</span>
+          <span class="rsibar-val" style="color:${rc}">${rsi!==null?rsi.toFixed(1):'—'}</span>
+        </div>
+        <div class="rsitrack">
+          <div class="rsifill" style="width:${rsiPct}%;background:linear-gradient(90deg,#3ddc84,${rc})"></div>
+          <div class="rsiline" style="left:30%"></div>
+          <div class="rsiline" style="left:70%"></div>
+        </div>
+        <div class="rsizones"><span>Перепродан</span><span>Нейтраль</span><span>Перекуплен</span></div>
+      </div>
+
+      <div class="verdict ${verdict.cls}">
+        <div class="vicon">${verdict.icon}</div>
+        <div><div class="vtitle">${verdict.text}</div><div class="vsub">${verdict.sub}</div></div>
+      </div>
+    </div>`;
+  });
+
+  if(!filtered.length) html = '<div class="loading"><p>Нет монет по фильтру</p></div>';
+  document.getElementById('content').innerHTML = html;
+
+  filtered.forEach(coin => {
+    const d = data[coin.id];
+    if(d?.chartPrices) buildChart(`chart-${coin.id}`, d.chartPrices, coin.color);
+  });
+}
+
+function buildTabs(){
+  const tabs = [
+    {key:'all',  label:'🌐 Все'},
+    {key:'buy',  label:'📈 Вход'},
+    {key:'sell', label:'📉 Выход'},
+    {key:'watch',label:'👁 Следить'},
+  ];
+  document.getElementById('tabs').innerHTML = tabs.map(t=>
+    `<div class="tab${t.key===activeFilter?' active':''}" onclick="setFilter('${t.key}')">${t.label}</div>`
+  ).join('');
+}
+
+function setFilter(f){
+  activeFilter = f;
+  buildTabs();
+  if(Object.keys(allData).length) renderCards(allData);
+}
+
+async function loadAll(){
+  const btn=document.getElementById('rbtn');
+  const ico=document.getElementById('rico');
+  btn.disabled=true;
+  ico.classList.add('spinning');
+  document.getElementById('content').innerHTML=`<div class="loading"><div class="ldots"><div class="ldot"></div><div class="ldot"></div><div class="ldot"></div></div><p>Загружаем данные...</p></div>`;
+
+  try{
+    const ids = COINS.map(c=>c.id).join(',');
+    const [prRes, histArr] = await Promise.all([
+      fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${ids}&vs_currencies=usd&include_24hr_change=true`).then(r=>r.json()),
+      Promise.all(COINS.map(c=>
+        fetch(`https://api.coingecko.com/api/v3/coins/${c.id}/market_chart?vs_currency=usd&days=30&interval=daily`)
+          .then(r=>r.json()).catch(()=>null)
+      ))
+    ]);
+
+    allData = {};
+    COINS.forEach((coin,i)=>{
+      const pd = prRes[coin.id];
+      if(!pd) return;
+      const price = pd.usd;
+      const chg = pd.usd_24h_change||0;
+      const hist = histArr[i];
+      let rsi=null,vol=null,chartPrices=null;
+      if(hist?.prices){
+        chartPrices = hist.prices.map(p=>p[1]);
+        rsi = calcRSI(chartPrices);
+        vol = calcVol(chartPrices);
+      }
+      const verdict = getVerdict(rsi,vol,chg);
+      allData[coin.id] = {price,chg,rsi,vol,chartPrices,verdict};
+    });
+
+    buildTabs();
+    renderCards(allData);
+    const now = new Date();
+    document.getElementById('updatedAt').textContent = 'Обновлено в '+now.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+  } catch(e){
+    document.getElementById('content').innerHTML=`<div class="err">⚠️ Ошибка загрузки данных.<br>Проверьте соединение и попробуйте снова.</div>`;
+  } finally{
+    btn.disabled=false;
+    ico.classList.remove('spinning');
+  }
+}
+
+buildTabs();
+loadAll();
+</script>
+</body>
+</html>
